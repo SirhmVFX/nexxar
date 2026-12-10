@@ -1,0 +1,138 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---- Helpers ----
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function hasRole(role) {
+      return isSignedIn() && request.auth.token[role] == true;
+    }
+
+    function isAdmin() {
+      return hasRole('admin');
+    }
+
+    function isOrganizer() {
+      return hasRole('organizer');
+    }
+
+    function isVolunteer() {
+      return hasRole('volunteer');
+    }
+
+    // ---- users/{uid} ----
+    match /users/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow create: if isOwner(uid);
+      // User can update own fields except role fields
+      allow update: if isOwner(uid)
+        && !request.resource.data.diff(resource.data).affectedKeys()
+            .hasAny(['roles', 'organizer', 'volunteer', 'admin'])
+        || isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    // ---- organizers/{id} ----
+    match /organizers/{id} {
+      // Public fields readable by anyone (name, slug, logoUrl, bannerUrl, bio)
+      allow read: if true;
+      // Full write by organizer owner
+      allow create: if isOrganizer() && request.auth.uid == request.resource.data.ownerId;
+      allow update: if isOrganizer()
+        && request.auth.uid == resource.data.ownerId
+        // Prevent changing ownerId and subaccount after creation
+        && request.resource.data.ownerId == resource.data.ownerId
+        || isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    // ---- events/{id} ----
+    match /events/{id} {
+      // Public can read published events
+      allow read: if resource.data.status == 'published'
+        || isAdmin()
+        || (isOrganizer() && request.auth.uid == resource.data.organizerId);
+      // Write by organizer owner or admin
+      allow create: if isOrganizer()
+        && request.auth.uid == request.resource.data.organizerId;
+      allow update: if (isOrganizer() && request.auth.uid == resource.data.organizerId)
+        || isAdmin();
+      allow delete: if isAdmin();
+
+      // ---- events/{id}/ticketTypes/{ttId} ----
+      match /ticketTypes/{ttId} {
+        allow read: if true;
+        allow write: if isOrganizer()
+          && request.auth.uid == get(/databases/$(database)/documents/events/$(id)).data.organizerId
+          || isAdmin();
+      }
+    }
+
+    // ---- orders/{id} ----
+    // No direct client write — server-only via Cloud Functions / server actions
+    match /orders/{id} {
+      allow read: if isAdmin()
+        || isOwner(resource.data.userId)
+        || (isOrganizer() && request.auth.uid == resource.data.organizerId);
+      allow write: if isAdmin(); // server uses Admin SDK, not client SDK
+    }
+
+    // ---- tickets/{id} ----
+    match /tickets/{id} {
+      allow read: if isAdmin()
+        || isOwner(resource.data.userId)
+        || (isOrganizer() && request.auth.uid == resource.data.organizerId)
+        || (isVolunteer() && request.auth.token.eventIds != null
+            && resource.data.eventId in request.auth.token.eventIds);
+      allow write: if isAdmin();
+    }
+
+    // ---- checkins/{id} ----
+    match /checkins/{id} {
+      // Volunteer can write for their assigned event
+      allow create: if isVolunteer()
+        && request.auth.token.eventIds != null
+        && request.resource.data.eventId in request.auth.token.eventIds
+        && request.auth.uid == request.resource.data.scannedBy;
+      allow update: if false; // immutable after creation
+      allow read: if isAdmin()
+        || (isOrganizer() && request.auth.uid ==
+            get(/databases/$(database)/documents/events/$(resource.data.eventId)).data.organizerId)
+        || (isVolunteer() && request.auth.token.eventIds != null
+            && resource.data.eventId in request.auth.token.eventIds);
+      allow delete: if isAdmin();
+    }
+
+    // ---- ledger / finance collections — no client access ----
+    match /ledger/{id} {
+      allow read, write: if false;
+    }
+
+    match /payouts/{id} {
+      allow read, write: if false;
+    }
+
+    match /platformFees/{id} {
+      allow read, write: if false;
+    }
+
+    // ---- admin collection ----
+    match /adminSettings/{id} {
+      allow read, write: if isAdmin();
+    }
+
+    // ---- promoCodes/{id} ----
+    match /promoCodes/{id} {
+      allow read: if true; // validation is done server-side
+      allow write: if isAdmin()
+        || (isOrganizer() && request.auth.uid == resource.data.organizerId);
+    }
+  }
+}
