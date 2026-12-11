@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -72,6 +73,7 @@ export function TicketSelector({
   const totalKobo = postDiscountKobo + paystackFeeKobo;
 
   const hasSelection = Object.values(quantities).some((q) => q > 0);
+  const router = useRouter();
 
   async function handleApplyPromo() {
     if (!promoCode.trim()) return;
@@ -102,12 +104,53 @@ export function TicketSelector({
     }
   }
 
-  function handleGetTickets() {
+  async function handleGetTickets() {
     if (!hasSelection) return;
     const selections = Object.entries(quantities)
       .filter(([, q]) => q > 0)
       .map(([id, q]) => ({ ticketTypeId: id, quantity: q }));
-    onGetTickets?.(selections, promoCode, discountKobo, paystackFeeKobo);
+
+    if (onGetTickets) {
+      onGetTickets(selections, promoCode, discountKobo, paystackFeeKobo);
+      return;
+    }
+
+    // Default: reserve and navigate to checkout
+    try {
+      const res = await fetch("/api/checkout/reserve", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ eventId, items: selections }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        alert(data.error ?? "Could not reserve tickets");
+        return;
+      }
+
+      // Build items with names and prices for the checkout page
+      const enrichedItems = selections.map((s) => {
+        const tt = ticketTypes.find((t) => t.id === s.ticketTypeId);
+        return {
+          ticketTypeId: s.ticketTypeId,
+          ticketTypeName: tt?.name ?? s.ticketTypeId,
+          quantity: s.quantity,
+          unitPriceKobo: tt?.priceKobo ?? 0,
+        };
+      });
+
+      const params = new URLSearchParams({
+        reservationId: data.reservationId,
+        eventId,
+        expiresAt: data.expiresAt,
+        items: encodeURIComponent(JSON.stringify(enrichedItems)),
+        price: encodeURIComponent(JSON.stringify(data.priceSummary)),
+      });
+
+      router.push(`/checkout?${params.toString()}`);
+    } catch {
+      alert("Could not reserve tickets. Please try again.");
+    }
   }
 
   return (

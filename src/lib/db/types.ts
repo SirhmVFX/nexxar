@@ -60,13 +60,13 @@ export interface Event {
   venueCoords?: { lat: number; lng: number };
   onlineLink?: string;
   status:
-    | "draft"
-    | "scheduled"
-    | "published"
-    | "paused"
-    | "sold_out"
-    | "ended"
-    | "cancelled";
+  | "draft"
+  | "scheduled"
+  | "published"
+  | "paused"
+  | "sold_out"
+  | "ended"
+  | "cancelled";
   visibility: "public" | "private" | "password";
   passwordHash?: string;
   refundPolicy: string;
@@ -128,12 +128,12 @@ export interface Order {
   paystackReference: string;
   paystackTransactionId?: string;
   status:
-    | "pending"
-    | "paid"
-    | "failed"
-    | "refunded"
-    | "partially_refunded"
-    | "cancelled";
+  | "pending"
+  | "paid"
+  | "failed"
+  | "refunded"
+  | "partially_refunded"
+  | "cancelled";
   fulfillmentStatus: "pending" | "fulfilled" | "failed";
   isWalkUp: boolean;
   walkUpPaymentMethod?: "cash" | "paystack";
@@ -204,6 +204,19 @@ export interface PromoCode {
   usedCount: number;
   expiresAt?: Timestamp;
   isActive: boolean;
+  createdAt: Timestamp;
+}
+
+// reservations/{id}
+export interface Reservation {
+  id: string;
+  eventId: string;
+  userId?: string;
+  guestEmail?: string;
+  items: { ticketTypeId: string; quantity: number }[];
+  promoCodeId?: string;
+  expiresAt: Timestamp;
+  status: "held" | "released" | "converted";
   createdAt: Timestamp;
 }
 
