@@ -144,6 +144,7 @@ async function handleChargeSuccess(data: Record<string, unknown>) {
     tx.update(orderRef, {
       status: "paid",
       paystackTransactionId,
+      fulfillmentStatus: "fulfilled",
       updatedAt: now,
     });
 
@@ -247,11 +248,6 @@ async function handleChargeSuccess(data: Record<string, unknown>) {
     console.error("Failed to send ticket emails:", emailErr);
   }
 
-  // Mark fulfillment complete
-  await adminDb.collection("orders").doc(order.id).update({
-    fulfillmentStatus: "fulfilled",
-    updatedAt: Timestamp.now(),
-  });
 }
 
 async function handleRefundProcessed(data: Record<string, unknown>) {
