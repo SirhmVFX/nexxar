@@ -24,8 +24,15 @@ export interface TicketSelection {
 interface TicketSelectorProps {
   ticketTypes: TicketTypeClient[];
   onSelectionChange?: (selections: TicketSelection[]) => void;
-  onGetTickets?: (selections: TicketSelection[], promoCode: string, discountKobo: number) => void;
+  onGetTickets?: (selections: TicketSelection[], promoCode: string, discountKobo: number, paystackFeeKobo: number) => void;
   eventId: string;
+}
+
+/** Paystack NGN fee: 1.5% + ₦100, capped at ₦2,000, waived for free orders. */
+function calcPaystackFeeKobo(amountKobo: number): number {
+  if (amountKobo === 0) return 0;
+  const fee = Math.round(amountKobo * 0.015) + 10000; // 1.5% + ₦100 (in kobo)
+  return Math.min(fee, 200000); // cap at ₦2,000
 }
 
 function formatPrice(kobo: number): string {
@@ -56,10 +63,13 @@ export function TicketSelector({
     onSelectionChange?.(selections);
   }
 
-  const totalKobo =
-    ticketTypes.reduce((sum, tt) => {
-      return sum + tt.priceKobo * (quantities[tt.id] ?? 0);
-    }, 0) - discountKobo;
+  const subtotalBeforeDiscountKobo = ticketTypes.reduce((sum, tt) => {
+    return sum + tt.priceKobo * (quantities[tt.id] ?? 0);
+  }, 0);
+
+  const postDiscountKobo = Math.max(0, subtotalBeforeDiscountKobo - discountKobo);
+  const paystackFeeKobo = calcPaystackFeeKobo(postDiscountKobo);
+  const totalKobo = postDiscountKobo + paystackFeeKobo;
 
   const hasSelection = Object.values(quantities).some((q) => q > 0);
 
@@ -74,10 +84,7 @@ export function TicketSelector({
         body: JSON.stringify({
           code: promoCode.trim(),
           eventId,
-          subtotalKobo: ticketTypes.reduce(
-            (sum, tt) => sum + tt.priceKobo * (quantities[tt.id] ?? 0),
-            0
-          ),
+          subtotalKobo: subtotalBeforeDiscountKobo,
         }),
       });
       const data = await res.json();
@@ -100,7 +107,7 @@ export function TicketSelector({
     const selections = Object.entries(quantities)
       .filter(([, q]) => q > 0)
       .map(([id, q]) => ({ ticketTypeId: id, quantity: q }));
-    onGetTickets?.(selections, promoCode, discountKobo);
+    onGetTickets?.(selections, promoCode, discountKobo, paystackFeeKobo);
   }
 
   return (
@@ -202,15 +209,7 @@ export function TicketSelector({
         <div className="border border-border rounded-2xl p-4 bg-white dark:bg-black space-y-1">
           <div className="flex justify-between text-sm">
             <span>Subtotal</span>
-            <span>
-              ₦
-              {(
-                ticketTypes.reduce(
-                  (sum, tt) => sum + tt.priceKobo * (quantities[tt.id] ?? 0),
-                  0
-                ) / 100
-              ).toLocaleString()}
-            </span>
+            <span>₦{(subtotalBeforeDiscountKobo / 100).toLocaleString()}</span>
           </div>
           {discountKobo > 0 && (
             <div className="flex justify-between text-sm text-valid">
@@ -218,9 +217,15 @@ export function TicketSelector({
               <span>−₦{(discountKobo / 100).toLocaleString()}</span>
             </div>
           )}
+          {paystackFeeKobo > 0 && (
+            <div className="flex justify-between text-sm text-text-secondary">
+              <span>Paystack fee</span>
+              <span>₦{(paystackFeeKobo / 100).toLocaleString()}</span>
+            </div>
+          )}
           <div className="flex justify-between text-base font-bold border-t border-border pt-2 mt-2">
             <span>Total</span>
-            <span>₦{Math.max(0, totalKobo / 100).toLocaleString()}</span>
+            <span>₦{(totalKobo / 100).toLocaleString()}</span>
           </div>
         </div>
       )}
