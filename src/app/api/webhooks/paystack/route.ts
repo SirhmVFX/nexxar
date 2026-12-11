@@ -137,6 +137,10 @@ async function handleChargeSuccess(data: Record<string, unknown>) {
   await adminDb.runTransaction(async (tx) => {
     const orderRef = adminDb.collection("orders").doc(order.id);
 
+    // Re-read inside transaction so the idempotency check participates in MVCC
+    const freshOrder = await tx.get(orderRef);
+    if (freshOrder.data()?.status === "paid") return; // duplicate webhook delivery — abort
+
     tx.update(orderRef, {
       status: "paid",
       paystackTransactionId,
@@ -218,11 +222,11 @@ async function handleChargeSuccess(data: Record<string, unknown>) {
     const eventName = (eventData?.title as string) ?? "Event";
     const eventDate = eventData?.startDate
       ? (eventData.startDate as Timestamp).toDate().toLocaleDateString("en-NG", {
-          weekday: "long",
-          day: "numeric",
-          month: "long",
-          year: "numeric",
-        })
+        weekday: "long",
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+      })
       : "";
     const eventVenue =
       (eventData?.venueName as string) ?? (eventData?.venueAddress as string) ?? "Online";

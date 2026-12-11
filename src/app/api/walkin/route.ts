@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { adminDb, adminAuth } from "@/lib/firebase/admin";
-import { Timestamp } from "firebase-admin/firestore";
+import { Timestamp, FieldValue } from "firebase-admin/firestore";
 import { randomUUID } from "crypto";
 import { calculateFees } from "@/lib/payments/fees";
 import { generateQRToken } from "@/lib/tickets/qr";
@@ -47,32 +47,8 @@ export async function POST(req: NextRequest) {
     }
     const event = { id: eventDoc.id, ...eventDoc.data() } as Event;
 
-    const ticketTypeDoc = await adminDb
-      .collection("events")
-      .doc(eventId)
-      .collection("ticketTypes")
-      .doc(ticketTypeId)
-      .get();
-    if (!ticketTypeDoc.exists) {
-      return NextResponse.json({ error: "Ticket type not found" }, { status: 404 });
-    }
-    const ticketType = { id: ticketTypeDoc.id, ...ticketTypeDoc.data() } as TicketType;
-
-    const remaining = ticketType.quantity - ticketType.soldCount;
-    if (remaining < quantity) {
-      return NextResponse.json({ error: "Not enough tickets available" }, { status: 409 });
-    }
-
-    const subtotalKobo = ticketType.priceKobo * quantity;
-    const fees = calculateFees({
-      subtotalKobo,
-      platformFeeRate: event.platformFeeRate ?? 0.2,
-      feeBearerPolicy: event.feeBearerPolicy ?? "buyer",
-      currency: event.currency ?? "NGN",
-    });
-
     if (paymentMethod === "cash") {
-      // For cash: create order and tickets immediately
+      // For cash: create order and tickets immediately inside a transaction
       const orderId = randomUUID();
       const now = Timestamp.now();
       const hmacSecret = process.env.HMAC_SECRET ?? "default-hmac-secret";
@@ -87,119 +63,157 @@ export async function POST(req: NextRequest) {
         qrToken: string;
       }
 
-      const ticketsToIssue: TicketToIssue[] = [];
-      for (let i = 0; i < quantity; i++) {
-        const ticketId = randomUUID();
-        const qrToken = generateQRToken(ticketId, eventId, hmacSecret);
-        ticketsToIssue.push({
-          ticketId,
-          ticketTypeId,
-          ticketTypeName: ticketType.name,
-          attendeeName,
-          attendeeEmail,
-          priceKobo: ticketType.priceKobo,
-          qrToken,
-        });
-      }
+      let ticketsToIssue: TicketToIssue[] = [];
 
-      await adminDb.runTransaction(async (tx) => {
-        const orderRef = adminDb.collection("orders").doc(orderId);
-        tx.set(orderRef, {
-          userId: null,
-          guestEmail: attendeeEmail,
-          guestPhone: null,
-          eventId,
-          organizerId: event.organizerId,
-          items: [
-            {
+      try {
+        await adminDb.runTransaction(async (tx) => {
+          const ttRef = adminDb
+            .collection("events")
+            .doc(eventId)
+            .collection("ticketTypes")
+            .doc(ticketTypeId);
+          const ttDoc = await tx.get(ttRef);
+          if (!ttDoc.exists) {
+            throw Object.assign(new Error("Ticket type not found"), { code: 404 });
+          }
+          const ticketType = { id: ttDoc.id, ...ttDoc.data() } as TicketType;
+
+          // Check inventory inside transaction
+          const remaining = ticketType.quantity - ticketType.soldCount;
+          if (remaining < quantity) {
+            throw Object.assign(new Error("Not enough tickets available"), { code: 409 });
+          }
+
+          const computedSubtotalKobo = ticketType.priceKobo * quantity;
+          const fees = calculateFees({
+            subtotalKobo: computedSubtotalKobo,
+            platformFeeRate: event.platformFeeRate ?? 0.2,
+            feeBearerPolicy: event.feeBearerPolicy ?? "buyer",
+            currency: event.currency ?? "NGN",
+          });
+
+          ticketsToIssue = [];
+          for (let i = 0; i < quantity; i++) {
+            const ticketId = randomUUID();
+            const qrToken = generateQRToken(ticketId, eventId, hmacSecret);
+            ticketsToIssue.push({
+              ticketId,
               ticketTypeId,
               ticketTypeName: ticketType.name,
-              quantity,
-              unitPriceKobo: ticketType.priceKobo,
-              subtotalKobo: fees.subtotalKobo,
-            },
-          ],
-          subtotalKobo: fees.subtotalKobo,
-          platformFeeKobo: fees.platformFeeKobo,
-          paystackFeeKobo: 0, // cash: no Paystack fee
-          totalKobo: fees.totalKobo,
-          currency: event.currency ?? "NGN",
-          platformFeeRate: event.platformFeeRate ?? 0.2,
-          feeBearerPolicy: event.feeBearerPolicy ?? "buyer",
-          promoCodeId: null,
-          promoDiscountKobo: 0,
-          paystackReference: `cash_${orderId}`,
-          paystackTransactionId: null,
-          status: "paid",
-          fulfillmentStatus: "fulfilled",
-          isWalkUp: true,
-          walkUpPaymentMethod: "cash",
-          createdAt: now,
-          updatedAt: now,
-        });
+              attendeeName,
+              attendeeEmail,
+              priceKobo: ticketType.priceKobo,
+              qrToken,
+            });
+          }
 
-        // Create tickets
-        for (const t of ticketsToIssue) {
-          const ticketRef = adminDb.collection("tickets").doc(t.ticketId);
-          tx.set(ticketRef, {
-            orderId,
+          const orderRef = adminDb.collection("orders").doc(orderId);
+          tx.set(orderRef, {
             userId: null,
             guestEmail: attendeeEmail,
+            guestPhone: null,
             eventId,
             organizerId: event.organizerId,
-            ticketTypeId: t.ticketTypeId,
-            ticketTypeName: t.ticketTypeName,
-            attendeeName: t.attendeeName,
-            attendeeEmail: t.attendeeEmail,
-            priceKobo: t.priceKobo,
+            items: [
+              {
+                ticketTypeId,
+                ticketTypeName: ticketType.name,
+                quantity,
+                unitPriceKobo: ticketType.priceKobo,
+                subtotalKobo: fees.subtotalKobo,
+              },
+            ],
+            subtotalKobo: fees.subtotalKobo,
+            platformFeeKobo: fees.platformFeeKobo,
+            paystackFeeKobo: 0, // cash: no Paystack fee
+            totalKobo: fees.totalKobo,
             currency: event.currency ?? "NGN",
-            status: "valid",
-            qrToken: t.qrToken,
-            issuedAt: now,
+            platformFeeRate: event.platformFeeRate ?? 0.2,
+            feeBearerPolicy: event.feeBearerPolicy ?? "buyer",
+            promoCodeId: null,
+            promoDiscountKobo: 0,
+            paystackReference: `cash_${orderId}`,
+            paystackTransactionId: null,
+            status: "paid",
+            fulfillmentStatus: "fulfilled",
+            isWalkUp: true,
+            walkUpPaymentMethod: "cash",
+            createdAt: now,
             updatedAt: now,
           });
-        }
 
-        // Update soldCount
-        tx.update(ticketTypeDoc.ref, {
-          soldCount: ticketType.soldCount + quantity,
-        });
-        tx.update(eventDoc.ref, {
-          soldCount: (event.soldCount ?? 0) + quantity,
-        });
+          // Create tickets
+          for (const t of ticketsToIssue) {
+            const ticketRef = adminDb.collection("tickets").doc(t.ticketId);
+            tx.set(ticketRef, {
+              orderId,
+              userId: null,
+              guestEmail: attendeeEmail,
+              eventId,
+              organizerId: event.organizerId,
+              ticketTypeId: t.ticketTypeId,
+              ticketTypeName: t.ticketTypeName,
+              attendeeName: t.attendeeName,
+              attendeeEmail: t.attendeeEmail,
+              priceKobo: t.priceKobo,
+              currency: event.currency ?? "NGN",
+              status: "valid",
+              qrToken: t.qrToken,
+              issuedAt: now,
+              updatedAt: now,
+            });
+          }
 
-        // Ledger entries
-        for (const t of ticketsToIssue) {
-          const saleRef = adminDb.collection("ledger").doc(randomUUID());
-          tx.set(saleRef, {
-            type: "sale",
-            orderId,
-            ticketId: t.ticketId,
-            organizerId: event.organizerId,
-            eventId,
-            amountKobo: t.priceKobo,
-            currency: event.currency ?? "NGN",
-            description: `Walk-up cash sale: ${t.ticketTypeName}`,
-            createdAt: now,
+          // Update soldCount atomically using FieldValue.increment
+          tx.update(ttRef, {
+            soldCount: FieldValue.increment(quantity),
+          });
+          tx.update(eventDoc.ref, {
+            soldCount: FieldValue.increment(quantity),
           });
 
-          if (fees.platformFeeKobo > 0) {
-            const feePerTicket = Math.round(fees.platformFeeKobo / quantity);
-            const feeRef = adminDb.collection("ledger").doc(randomUUID());
-            tx.set(feeRef, {
-              type: "platform_fee",
+          // Ledger entries
+          for (const t of ticketsToIssue) {
+            const saleRef = adminDb.collection("ledger").doc(randomUUID());
+            tx.set(saleRef, {
+              type: "sale",
               orderId,
               ticketId: t.ticketId,
               organizerId: event.organizerId,
               eventId,
-              amountKobo: feePerTicket,
+              amountKobo: t.priceKobo,
               currency: event.currency ?? "NGN",
-              description: `Platform fee: ${t.ticketTypeName}`,
+              description: `Walk-up cash sale: ${t.ticketTypeName}`,
               createdAt: now,
             });
+
+            if (fees.platformFeeKobo > 0) {
+              const feePerTicket = Math.round(fees.platformFeeKobo / quantity);
+              const feeRef = adminDb.collection("ledger").doc(randomUUID());
+              tx.set(feeRef, {
+                type: "platform_fee",
+                orderId,
+                ticketId: t.ticketId,
+                organizerId: event.organizerId,
+                eventId,
+                amountKobo: feePerTicket,
+                currency: event.currency ?? "NGN",
+                description: `Platform fee: ${t.ticketTypeName}`,
+                createdAt: now,
+              });
+            }
           }
+        });
+      } catch (err: unknown) {
+        const e = err as { code?: number; message?: string };
+        if (e.code === 404) {
+          return NextResponse.json({ error: "Ticket type not found" }, { status: 404 });
         }
-      });
+        if (e.code === 409) {
+          return NextResponse.json({ error: "Not enough tickets available" }, { status: 409 });
+        }
+        throw err;
+      }
 
       // Send ticket emails
       try {
