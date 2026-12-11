@@ -1,0 +1,237 @@
+"use client";
+
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+
+export interface TicketTypeClient {
+  id: string;
+  name: string;
+  description?: string;
+  priceKobo: number;
+  quantity: number;
+  soldCount: number;
+  minPerOrder: number;
+  maxPerOrder: number;
+  isFree: boolean;
+}
+
+export interface TicketSelection {
+  ticketTypeId: string;
+  quantity: number;
+}
+
+interface TicketSelectorProps {
+  ticketTypes: TicketTypeClient[];
+  onSelectionChange?: (selections: TicketSelection[]) => void;
+  onGetTickets?: (selections: TicketSelection[], promoCode: string, discountKobo: number) => void;
+  eventId: string;
+}
+
+function formatPrice(kobo: number): string {
+  if (kobo === 0) return "Free";
+  return `₦${(kobo / 100).toLocaleString("en-NG")}`;
+}
+
+export function TicketSelector({
+  ticketTypes,
+  onSelectionChange,
+  onGetTickets,
+  eventId,
+}: TicketSelectorProps) {
+  const [quantities, setQuantities] = useState<Record<string, number>>({});
+  const [promoCode, setPromoCode] = useState("");
+  const [promoStatus, setPromoStatus] = useState<
+    "idle" | "loading" | "valid" | "invalid"
+  >("idle");
+  const [promoError, setPromoError] = useState("");
+  const [discountKobo, setDiscountKobo] = useState(0);
+
+  function setQty(ttId: string, qty: number) {
+    const updated = { ...quantities, [ttId]: qty };
+    setQuantities(updated);
+    const selections = Object.entries(updated)
+      .filter(([, q]) => q > 0)
+      .map(([id, q]) => ({ ticketTypeId: id, quantity: q }));
+    onSelectionChange?.(selections);
+  }
+
+  const totalKobo =
+    ticketTypes.reduce((sum, tt) => {
+      return sum + tt.priceKobo * (quantities[tt.id] ?? 0);
+    }, 0) - discountKobo;
+
+  const hasSelection = Object.values(quantities).some((q) => q > 0);
+
+  async function handleApplyPromo() {
+    if (!promoCode.trim()) return;
+    setPromoStatus("loading");
+    setPromoError("");
+    try {
+      const res = await fetch("/api/promo-codes/validate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          code: promoCode.trim(),
+          eventId,
+          subtotalKobo: ticketTypes.reduce(
+            (sum, tt) => sum + tt.priceKobo * (quantities[tt.id] ?? 0),
+            0
+          ),
+        }),
+      });
+      const data = await res.json();
+      if (data.valid) {
+        setPromoStatus("valid");
+        setDiscountKobo(data.discountKobo ?? 0);
+      } else {
+        setPromoStatus("invalid");
+        setPromoError(data.error ?? "Invalid promo code");
+        setDiscountKobo(0);
+      }
+    } catch {
+      setPromoStatus("invalid");
+      setPromoError("Could not apply promo code");
+    }
+  }
+
+  function handleGetTickets() {
+    if (!hasSelection) return;
+    const selections = Object.entries(quantities)
+      .filter(([, q]) => q > 0)
+      .map(([id, q]) => ({ ticketTypeId: id, quantity: q }));
+    onGetTickets?.(selections, promoCode, discountKobo);
+  }
+
+  return (
+    <div className="space-y-3">
+      {ticketTypes.map((tt) => {
+        const available = tt.quantity - tt.soldCount;
+        const qty = quantities[tt.id] ?? 0;
+        const maxBuy = Math.min(tt.maxPerOrder, available);
+        const isSoldOut = available <= 0;
+
+        return (
+          <div
+            key={tt.id}
+            className="border border-border rounded-2xl p-4 bg-white dark:bg-black"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex-1 min-w-0">
+                <p className="font-semibold text-sm">{tt.name}</p>
+                {tt.description && (
+                  <p className="text-xs text-text-secondary mt-0.5 line-clamp-2">
+                    {tt.description}
+                  </p>
+                )}
+                <p className="text-sm font-semibold mt-1">
+                  {formatPrice(tt.priceKobo)}
+                </p>
+                {isSoldOut && (
+                  <p className="text-xs text-red-500 mt-0.5">Sold out</p>
+                )}
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  disabled={qty <= 0 || isSoldOut}
+                  onClick={() => setQty(tt.id, Math.max(0, qty - 1))}
+                  className="w-8 h-8 rounded-full border border-border flex items-center justify-center text-lg font-semibold disabled:opacity-40 hover:bg-surface"
+                  aria-label="Decrease quantity"
+                >
+                  −
+                </button>
+                <span className="w-6 text-center text-sm font-semibold">
+                  {qty}
+                </span>
+                <button
+                  type="button"
+                  disabled={qty >= maxBuy || isSoldOut}
+                  onClick={() =>
+                    setQty(tt.id, Math.min(maxBuy, qty + 1))
+                  }
+                  className="w-8 h-8 rounded-full border border-border flex items-center justify-center text-lg font-semibold disabled:opacity-40 hover:bg-surface"
+                  aria-label="Increase quantity"
+                >
+                  +
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })}
+
+      {/* Promo code */}
+      {hasSelection && (
+        <div className="border border-border rounded-2xl p-4 bg-white dark:bg-black space-y-2">
+          <p className="text-sm font-semibold">Promo Code</p>
+          <div className="flex gap-2">
+            <Input
+              value={promoCode}
+              onChange={(e) => {
+                setPromoCode(e.target.value.toUpperCase());
+                setPromoStatus("idle");
+                setDiscountKobo(0);
+              }}
+              placeholder="Enter code"
+              className="flex-1"
+              disabled={promoStatus === "loading"}
+            />
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleApplyPromo}
+              disabled={!promoCode.trim() || promoStatus === "loading"}
+            >
+              Apply
+            </Button>
+          </div>
+          {promoStatus === "valid" && (
+            <p className="text-xs text-valid">
+              ✓ Code applied — ₦{(discountKobo / 100).toLocaleString()} off
+            </p>
+          )}
+          {promoStatus === "invalid" && (
+            <p className="text-xs text-invalid">{promoError}</p>
+          )}
+        </div>
+      )}
+
+      {/* Summary */}
+      {hasSelection && (
+        <div className="border border-border rounded-2xl p-4 bg-white dark:bg-black space-y-1">
+          <div className="flex justify-between text-sm">
+            <span>Subtotal</span>
+            <span>
+              ₦
+              {(
+                ticketTypes.reduce(
+                  (sum, tt) => sum + tt.priceKobo * (quantities[tt.id] ?? 0),
+                  0
+                ) / 100
+              ).toLocaleString()}
+            </span>
+          </div>
+          {discountKobo > 0 && (
+            <div className="flex justify-between text-sm text-valid">
+              <span>Discount</span>
+              <span>−₦{(discountKobo / 100).toLocaleString()}</span>
+            </div>
+          )}
+          <div className="flex justify-between text-base font-bold border-t border-border pt-2 mt-2">
+            <span>Total</span>
+            <span>₦{Math.max(0, totalKobo / 100).toLocaleString()}</span>
+          </div>
+        </div>
+      )}
+
+      <Button
+        className="w-full"
+        disabled={!hasSelection}
+        onClick={handleGetTickets}
+      >
+        {hasSelection ? "Get Tickets" : "Select Tickets"}
+      </Button>
+    </div>
+  );
+}
