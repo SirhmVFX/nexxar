@@ -16,7 +16,7 @@ const ROLE_ROUTES: Record<string, string> = {
   "/admin": "admin",
 };
 
-export async function proxy(request: NextRequest) {
+export default async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const sessionCookie = request.cookies.get(SESSION_COOKIE)?.value;
 
