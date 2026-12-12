@@ -1,0 +1,15 @@
+{
+  "verdict": "CHANGES_REQUESTED",
+  "findings": [
+    {
+      "id": "B5-1",
+      "fix": "Fix 5",
+      "file": "src/app/(attendee)/checkout/page.tsx",
+      "line": 177,
+      "description": "Free-ticket checkout redirects to `/checkout/success?orderId=...`, a route that does not exist. The matching success page is the dynamic route at `src/app/(attendee)/checkout/[orderId]/page.tsx`, reached at `/checkout/<orderId>`. The Paystack path on line 197 correctly uses `router.push(\\`/checkout/${data.orderId}\\`)`. A free-ticket buyer completes payment, their tickets are issued, but they land on a 404 instead of the confirmation page.",
+      "consequence": "Every free-ticket checkout ends on a 404. Buyers cannot see their confirmation or access their tickets from the success screen.",
+      "correction": "Change line 177 from `router.push(\\`/checkout/success?orderId=${freeData.orderId as string}\\`)` to `router.push(\\`/checkout/${freeData.orderId as string}\\`)` to match the existing dynamic success route."
+    }
+  ],
+  "reviewDoc": "/Users/mac/Documents/mywebsites/nexxar/.agents/tasks/nexxar-fix-5-issues/review.md"
+}

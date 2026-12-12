@@ -41,9 +41,9 @@ function formatTime(ts: Timestamp | { _seconds: number } | null | undefined): st
 export async function generateMetadata({
   params,
 }: {
-  params: Promise<{ slug: string }>;
+  params: Promise<{ eventId: string }>;
 }): Promise<Metadata> {
-  const { slug } = await params;
+  const { eventId: slug } = await params;
   let event: Event | null = null;
   try {
     event = await getEventBySlug(slug);
@@ -78,9 +78,9 @@ export async function generateMetadata({
 export default async function EventDetailPage({
   params,
 }: {
-  params: Promise<{ slug: string }>;
+  params: Promise<{ eventId: string }>;
 }) {
-  const { slug } = await params;
+  const { eventId: slug } = await params;
 
   let event: Event | null = null;
   let ticketTypes: TicketType[] = [];

@@ -1,6 +1,11 @@
+import { fileURLToPath } from "url";
+import path from "path";
 import type { NextConfig } from "next";
 
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
 const nextConfig: NextConfig = {
+  outputFileTracingRoot: path.join(__dirname, "../../"),
   images: {
     remotePatterns: [
       {
