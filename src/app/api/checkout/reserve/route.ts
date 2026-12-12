@@ -4,8 +4,13 @@ import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { calculateFees } from "@/lib/payments/fees";
 import { randomUUID } from "crypto";
 import type { Event, TicketType } from "@/lib/db/types";
+import { checkRateLimit, rateLimitResponse } from "@/lib/security/rateLimit";
 
 export async function POST(req: NextRequest) {
+  // Rate limit
+  const rl = checkRateLimit(req, "checkout-reserve");
+  if (!rl.allowed) return rateLimitResponse(rl.resetAt);
+
   try {
     const body = await req.json();
     const { eventId, items, promoCodeId } = body as {

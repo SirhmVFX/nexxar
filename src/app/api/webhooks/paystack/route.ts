@@ -6,6 +6,7 @@ import { sendTicketEmails } from "@/lib/email/sendTickets";
 import { randomUUID } from "crypto";
 import crypto from "crypto";
 import type { Order } from "@/lib/db/types";
+import { checkRateLimit, rateLimitResponse } from "@/lib/security/rateLimit";
 
 function verifySignature(rawBody: string, signature: string, secret: string): boolean {
   const hash = crypto
@@ -16,6 +17,10 @@ function verifySignature(rawBody: string, signature: string, secret: string): bo
 }
 
 export async function POST(req: NextRequest) {
+  // Rate limit
+  const rl = checkRateLimit(req, "webhooks-paystack");
+  if (!rl.allowed) return rateLimitResponse(rl.resetAt);
+
   const webhookSecret = process.env.PAYSTACK_WEBHOOK_SECRET ?? "";
   const signature = req.headers.get("x-paystack-signature") ?? "";
   const rawBody = await req.text();
