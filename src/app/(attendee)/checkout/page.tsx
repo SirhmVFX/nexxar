@@ -174,7 +174,7 @@ function CheckoutContent() {
           return;
         }
         trackPaymentSuccess(data.orderId);
-        router.push(`/checkout/success?orderId=${freeData.orderId as string}`);
+        router.push(`/checkout/${freeData.orderId as string}`);
         return;
       }
 
