@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { adminDb, adminAuth } from "@/lib/firebase/admin";
+import { adminDb, adminAuth, isFirebaseConfigured, firebaseUnavailableResponse } from "@/lib/firebase/admin";
 import { Timestamp } from "firebase-admin/firestore";
 import { randomUUID } from "crypto";
 import { sendVolunteerInvite } from "@/lib/notifications/email";
@@ -8,6 +8,7 @@ export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ eventId: string }> }
 ) {
+  if (!isFirebaseConfigured) return firebaseUnavailableResponse();
   const { eventId } = await params;
 
   // Verify caller is organizer or admin

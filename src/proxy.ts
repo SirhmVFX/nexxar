@@ -27,10 +27,9 @@ export default async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const sessionCookie = request.cookies.get(SESSION_COOKIE)?.value;
 
-  // Redirect authenticated users away from the landing page to the feed
-  if (pathname === "/" && sessionCookie) {
-    return NextResponse.redirect(new URL("/explore", request.url));
-  }
+  // Do NOT redirect at "/" based on cookie alone — the cookie may be expired or
+  // tampered. The landing page's client-side useEffect checks auth state and
+  // redirects authenticated users to /explore itself.
 
   const isProtected = PROTECTED_PREFIXES.some((prefix) =>
     pathname.startsWith(prefix)

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { adminDb, adminAuth } from "@/lib/firebase/admin";
+import { adminDb, adminAuth, isFirebaseConfigured, firebaseUnavailableResponse } from "@/lib/firebase/admin";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { calculateFees } from "@/lib/payments/fees";
 import { randomUUID } from "crypto";
@@ -7,6 +7,8 @@ import type { Event, TicketType } from "@/lib/db/types";
 import { checkRateLimit, rateLimitResponse } from "@/lib/security/rateLimit";
 
 export async function POST(req: NextRequest) {
+  if (!isFirebaseConfigured) return firebaseUnavailableResponse();
+
   // Rate limit
   const rl = checkRateLimit(req, "checkout-reserve");
   if (!rl.allowed) return rateLimitResponse(rl.resetAt);

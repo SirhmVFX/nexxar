@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import { adminDb, adminAuth } from "@/lib/firebase/admin";
+import { adminDb, adminAuth, isFirebaseConfigured, firebaseUnavailableResponse } from "@/lib/firebase/admin";
 import { Timestamp } from "firebase-admin/firestore";
 import { randomUUID } from "crypto";
 import type { Event } from "@/lib/db/types";
 
 export async function POST(req: NextRequest) {
+  if (!isFirebaseConfigured) return firebaseUnavailableResponse();
+
   try {
     const body = await req.json();
     const { reservationId, attendeeDetails } = body as {

@@ -1,9 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import { adminAuth } from "@/lib/firebase/admin";
+import { adminAuth, isFirebaseConfigured, firebaseUnavailableResponse } from "@/lib/firebase/admin";
 
 const SESSION_COOKIE = "__session";
 
 export async function GET(request: NextRequest) {
+  if (!isFirebaseConfigured) return firebaseUnavailableResponse();
+
   const sessionCookie = request.cookies.get(SESSION_COOKIE)?.value;
 
   if (!sessionCookie) {

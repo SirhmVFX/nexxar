@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { adminDb, adminAuth } from "@/lib/firebase/admin";
+import { adminDb, adminAuth, isFirebaseConfigured, firebaseUnavailableResponse } from "@/lib/firebase/admin";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
 
 async function verifyOwnership(uid: string, eventId: string) {
@@ -18,6 +18,7 @@ export async function PATCH(
   req: NextRequest,
   { params }: { params: Promise<{ eventId: string }> }
 ) {
+  if (!isFirebaseConfigured) return firebaseUnavailableResponse();
   try {
     const { eventId } = await params;
     const authHeader = req.headers.get("Authorization");
@@ -58,6 +59,7 @@ export async function DELETE(
   req: NextRequest,
   { params }: { params: Promise<{ eventId: string }> }
 ) {
+  if (!isFirebaseConfigured) return firebaseUnavailableResponse();
   try {
     const { eventId } = await params;
     const authHeader = req.headers.get("Authorization");

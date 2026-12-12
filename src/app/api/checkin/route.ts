@@ -1,11 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
-import { adminDb, adminAuth } from "@/lib/firebase/admin";
+import { adminDb, adminAuth, isFirebaseConfigured, firebaseUnavailableResponse } from "@/lib/firebase/admin";
 import { Timestamp, FieldValue } from "firebase-admin/firestore";
 import { randomUUID } from "crypto";
 import crypto from "crypto";
 import { checkRateLimit, rateLimitResponse } from "@/lib/security/rateLimit";
 
 export async function POST(req: NextRequest) {
+  if (!isFirebaseConfigured) return firebaseUnavailableResponse();
+
   // Rate limit
   const rl = checkRateLimit(req, "checkin");
   if (!rl.allowed) return rateLimitResponse(rl.resetAt);

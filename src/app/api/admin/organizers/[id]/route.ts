@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import { adminDb, adminAuth } from "@/lib/firebase/admin";
+import { adminDb, adminAuth, isFirebaseConfigured, firebaseUnavailableResponse } from "@/lib/firebase/admin";
 import { Timestamp } from "firebase-admin/firestore";
 
 export async function PATCH(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  if (!isFirebaseConfigured) return firebaseUnavailableResponse();
   const { id } = await params;
 
   const sessionCookie = req.cookies.get("__session")?.value;

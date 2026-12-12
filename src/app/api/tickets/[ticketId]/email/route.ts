@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { adminDb, adminAuth } from "@/lib/firebase/admin";
+import { adminDb, adminAuth, isFirebaseConfigured, firebaseUnavailableResponse } from "@/lib/firebase/admin";
 import { sendSingleTicketEmail } from "@/lib/email/sendTickets";
 import type { Timestamp } from "firebase-admin/firestore";
 
@@ -7,6 +7,7 @@ export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ ticketId: string }> }
 ) {
+  if (!isFirebaseConfigured) return firebaseUnavailableResponse();
   try {
     const { ticketId } = await params;
 
@@ -28,11 +29,11 @@ export async function POST(
     const eventName = (eventData.title as string) ?? "Event";
     const eventDate = eventData.startDate
       ? (eventData.startDate as Timestamp).toDate().toLocaleDateString("en-NG", {
-          weekday: "long",
-          day: "numeric",
-          month: "long",
-          year: "numeric",
-        })
+        weekday: "long",
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+      })
       : "";
     const eventVenue =
       (eventData.venueName as string) ?? (eventData.venueAddress as string) ?? "Online";

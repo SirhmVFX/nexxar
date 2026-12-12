@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { adminDb, adminAuth } from "@/lib/firebase/admin";
+import { adminDb, adminAuth, isFirebaseConfigured, firebaseUnavailableResponse } from "@/lib/firebase/admin";
 import { Timestamp, FieldValue } from "firebase-admin/firestore";
 import { generateQRToken } from "@/lib/tickets/qr";
 import { sendTicketEmails } from "@/lib/email/sendTickets";
@@ -7,6 +7,8 @@ import { randomUUID } from "crypto";
 import type { Order } from "@/lib/db/types";
 
 export async function POST(req: NextRequest) {
+  if (!isFirebaseConfigured) return firebaseUnavailableResponse();
+
   // --- Authenticate caller (session user or guest) ---
   const sessionCookie = req.cookies.get("__session")?.value;
   let callerUid: string | null = null;

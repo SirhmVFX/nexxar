@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { adminDb, adminAuth } from "@/lib/firebase/admin";
+import { adminDb, adminAuth, isFirebaseConfigured, firebaseUnavailableResponse } from "@/lib/firebase/admin";
 import { Timestamp, FieldValue } from "firebase-admin/firestore";
 import { randomUUID } from "crypto";
 import { calculateFees } from "@/lib/payments/fees";
@@ -8,6 +8,8 @@ import { sendTicketEmails } from "@/lib/email/sendTickets";
 import type { Event, TicketType } from "@/lib/db/types";
 
 export async function POST(req: NextRequest) {
+  if (!isFirebaseConfigured) return firebaseUnavailableResponse();
+
   try {
     // Require organizer/volunteer auth
     const authHeader = req.headers.get("Authorization");

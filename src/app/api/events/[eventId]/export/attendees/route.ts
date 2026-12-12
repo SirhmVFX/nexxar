@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import { adminDb, adminAuth } from "@/lib/firebase/admin";
+import { adminDb, adminAuth, isFirebaseConfigured, firebaseUnavailableResponse } from "@/lib/firebase/admin";
 import type { Timestamp } from "firebase-admin/firestore";
 
 export async function GET(
   req: NextRequest,
   { params }: { params: Promise<{ eventId: string }> }
 ) {
+  if (!isFirebaseConfigured) return firebaseUnavailableResponse();
   const { eventId } = await params;
 
   const sessionCookie = req.cookies.get("__session")?.value;

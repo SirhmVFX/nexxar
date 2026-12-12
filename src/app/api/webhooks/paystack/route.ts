@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { adminDb } from "@/lib/firebase/admin";
+import { adminDb, isFirebaseConfigured, firebaseUnavailableResponse } from "@/lib/firebase/admin";
 import { Timestamp, FieldValue } from "firebase-admin/firestore";
 import { generateQRToken } from "@/lib/tickets/qr";
 import { sendTicketEmails } from "@/lib/email/sendTickets";
@@ -17,6 +17,8 @@ function verifySignature(rawBody: string, signature: string, secret: string): bo
 }
 
 export async function POST(req: NextRequest) {
+  if (!isFirebaseConfigured) return firebaseUnavailableResponse();
+
   // Rate limit
   const rl = checkRateLimit(req, "webhooks-paystack");
   if (!rl.allowed) return rateLimitResponse(rl.resetAt);

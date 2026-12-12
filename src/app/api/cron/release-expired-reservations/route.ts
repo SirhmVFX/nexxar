@@ -1,11 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
-import { adminDb } from "@/lib/firebase/admin";
+import { adminDb, isFirebaseConfigured, firebaseUnavailableResponse } from "@/lib/firebase/admin";
 import { Timestamp, FieldValue } from "firebase-admin/firestore";
 
 // Called by Vercel Cron every 2 minutes (see vercel.json).
 // Finds all reservations with status == "held" and expiresAt <= now,
 // decrements soldCount for each held item, and marks the reservation released.
 export async function GET(req: NextRequest) {
+  if (!isFirebaseConfigured) return firebaseUnavailableResponse();
+
   // Guard: Vercel sets the Authorization header to Bearer <CRON_SECRET> when
   // invoking cron routes. Reject any other caller.
   const authHeader = req.headers.get("Authorization");

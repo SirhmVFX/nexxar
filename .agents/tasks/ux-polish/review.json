@@ -1,0 +1,9 @@
+{
+  "verdict": "CHANGES_REQUESTED",
+  "findings": [
+    "API routes unguarded by isFirebaseConfigured — Fourteen API routes call adminAuth or adminDb without checking isFirebaseConfigured. In a dev environment without credentials, hitting /api/checkin, /api/walkin, or any checkout route returns a 500. Add an isFirebaseConfigured early-return guard to each route handler, or export a shared guard helper from firebase/admin.ts.",
+    "Landing redirect trusts unvalidated cookie — proxy.ts redirects pathname === '/' when sessionCookie is truthy without verifying it. An expired cookie bounces the user to /explore, which redirects them to /sign-in?callbackUrl=/explore instead of the landing page. Either remove the middleware redirect at / and let the landing page's useEffect handle it, or call /api/auth/verify before redirecting.",
+    "isFirebaseConfigured may mis-read in existing-app branch — When getApps().length > 0, _isConfigured is inferred from env var presence rather than from the actual credential type on the existing app. If another module initialized a placeholder app first, isFirebaseConfigured could read true while the app has no real credentials. Store credential state tied to the app instance rather than relying on env var presence at the time the existing-app branch runs."
+  ],
+  "reviewDoc": "/Users/mac/Documents/mywebsites/nexxar/.agents/tasks/ux-polish/review.md"
+}
