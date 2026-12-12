@@ -15,6 +15,7 @@ import {
   Banknote,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { NexxarLogo } from "@/components/nexxar-logo";
 
 type SidebarVariant = "organizer" | "admin";
 
@@ -63,12 +64,12 @@ export function Sidebar({ variant }: SidebarProps) {
   return (
     <aside className="flex flex-col h-full bg-white dark:bg-black border-r border-[#e5e5e5] dark:border-[#262626] w-64">
       <div className="px-6 py-5 border-b border-[#e5e5e5] dark:border-[#262626]">
-        <span className="text-lg font-bold tracking-tight text-black dark:text-white">
-          Nexxar{" "}
+        <div className="flex items-center gap-2">
+          <NexxarLogo size="sm" />
           <span className="text-xs font-normal text-[#6b6b6b] dark:text-[#a3a3a3]">
             {variantTitles[variant]}
           </span>
-        </span>
+        </div>
       </div>
       <nav className="flex-1 px-3 py-4 space-y-1">
         {items.map(({ href, label, icon: Icon }) => {

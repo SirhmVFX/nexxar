@@ -7,7 +7,6 @@ import {
   Compass,
   Search,
   Ticket,
-  Bookmark,
   User,
   CalendarDays,
   ScanLine,
@@ -24,10 +23,9 @@ interface NavItem {
 }
 
 const attendeeItems: NavItem[] = [
-  { href: "/", label: "Explore", icon: Compass },
+  { href: "/explore", label: "Explore", icon: Compass },
   { href: "/search", label: "Search", icon: Search },
   { href: "/tickets", label: "Tickets", icon: Ticket },
-  { href: "/saved", label: "Saved", icon: Bookmark },
   { href: "/profile", label: "Profile", icon: User },
 ];
 

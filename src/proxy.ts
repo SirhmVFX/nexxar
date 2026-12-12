@@ -7,6 +7,13 @@ const PROTECTED_PREFIXES = [
   "/organizer",
   "/volunteer",
   "/admin",
+  "/explore",
+  "/tickets",
+  "/checkout",
+  "/search",
+  "/profile",
+  "/events",
+  "/orders",
 ];
 
 // Role-specific route mapping (matches URL path segments)
@@ -19,6 +26,11 @@ const ROLE_ROUTES: Record<string, string> = {
 export default async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const sessionCookie = request.cookies.get(SESSION_COOKIE)?.value;
+
+  // Redirect authenticated users away from the landing page to the feed
+  if (pathname === "/" && sessionCookie) {
+    return NextResponse.redirect(new URL("/explore", request.url));
+  }
 
   const isProtected = PROTECTED_PREFIXES.some((prefix) =>
     pathname.startsWith(prefix)
@@ -63,13 +75,12 @@ export default async function proxy(request: NextRequest) {
         const hasRole =
           claims[role] === true || (claims.roles ?? []).includes(role);
         if (!hasRole) {
-          return NextResponse.redirect(new URL("/", request.url));
+          return NextResponse.redirect(new URL("/explore", request.url));
         }
       }
     }
   } catch {
     // If the verify call itself fails (e.g. during cold start), pass through
-    // so the page can handle auth state client-side
     return NextResponse.next();
   }
 
@@ -78,8 +89,16 @@ export default async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
+    "/",
     "/organizer/:path*",
     "/volunteer/:path*",
     "/admin/:path*",
+    "/explore/:path*",
+    "/tickets/:path*",
+    "/checkout/:path*",
+    "/search/:path*",
+    "/profile/:path*",
+    "/events/:path*",
+    "/orders/:path*",
   ],
 };

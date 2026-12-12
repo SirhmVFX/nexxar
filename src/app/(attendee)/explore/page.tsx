@@ -11,7 +11,7 @@ async function FeaturedEvents() {
   try {
     events = await getFeaturedEvents(8);
   } catch {
-    // During build without Firebase configured, show empty state
+    // Firebase not configured
   }
 
   if (events.length === 0) return null;
@@ -29,10 +29,7 @@ async function FeaturedEvents() {
       </div>
       <div className="flex gap-3 overflow-x-auto px-4 pb-2 snap-x snap-mandatory scrollbar-none">
         {events.map((event) => (
-          <div
-            key={event.id}
-            className="shrink-0 w-[280px] snap-start"
-          >
+          <div key={event.id} className="shrink-0 w-[280px] snap-start">
             <EventCard event={event} />
           </div>
         ))}
@@ -46,7 +43,7 @@ async function UpcomingEvents() {
   try {
     events = await getPublishedEvents(20);
   } catch {
-    // During build without Firebase configured, show empty state
+    // Firebase not configured
   }
 
   if (events.length === 0) {
@@ -54,8 +51,8 @@ async function UpcomingEvents() {
       <section className="px-4">
         <h2 className="text-base font-bold mb-3">Upcoming Events</h2>
         <div className="text-center py-16 text-text-secondary">
-          <p className="text-4xl mb-3">🎟️</p>
-          <p className="text-sm font-medium">No events yet</p>
+          <p className="text-5xl mb-3">🎟️</p>
+          <p className="text-sm font-semibold">No events yet</p>
           <p className="text-xs mt-1">Check back soon for new events</p>
         </div>
       </section>
@@ -66,10 +63,7 @@ async function UpcomingEvents() {
     <section className="px-4">
       <div className="flex items-center justify-between mb-3">
         <h2 className="text-base font-bold">Upcoming Events</h2>
-        <Link
-          href="/search"
-          className="text-xs text-text-secondary hover:underline"
-        >
+        <Link href="/search" className="text-xs text-text-secondary hover:underline">
           See all
         </Link>
       </div>
@@ -92,16 +86,14 @@ function EventSkeletons() {
   );
 }
 
-export default function HomePage() {
+export default function ExplorePage() {
   return (
     <div className="pb-24">
       {/* Hero */}
       <div className="bg-black text-white px-4 pt-safe-area-pt pb-8">
         <div className="max-w-2xl mx-auto pt-6">
           <h1 className="text-2xl font-bold mb-1">Discover Events</h1>
-          <p className="text-sm text-white/70 mb-5">
-            Find amazing events near you
-          </p>
+          <p className="text-sm text-white/70 mb-5">Find amazing events near you</p>
           <SearchBar />
         </div>
       </div>

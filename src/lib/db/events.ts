@@ -1,7 +1,8 @@
-import { adminDb } from "@/lib/firebase/admin";
+import { adminDb, isFirebaseConfigured } from "@/lib/firebase/admin";
 import type { Event, TicketType } from "./types";
 
 export async function getPublishedEvents(limit = 20): Promise<Event[]> {
+  if (!isFirebaseConfigured) return [];
   const snap = await adminDb
     .collection("events")
     .where("status", "==", "published")
@@ -14,6 +15,7 @@ export async function getPublishedEvents(limit = 20): Promise<Event[]> {
 }
 
 export async function getFeaturedEvents(limit = 8): Promise<Event[]> {
+  if (!isFirebaseConfigured) return [];
   const snap = await adminDb
     .collection("events")
     .where("status", "==", "published")
@@ -26,6 +28,7 @@ export async function getFeaturedEvents(limit = 8): Promise<Event[]> {
 }
 
 export async function getEventBySlug(slug: string): Promise<Event | null> {
+  if (!isFirebaseConfigured) return null;
   const snap = await adminDb
     .collection("events")
     .where("slug", "==", slug)
@@ -40,6 +43,7 @@ export async function getEventBySlug(slug: string): Promise<Event | null> {
 export async function getTicketTypesForEvent(
   eventId: string
 ): Promise<TicketType[]> {
+  if (!isFirebaseConfigured) return [];
   const snap = await adminDb
     .collection("events")
     .doc(eventId)
@@ -62,6 +66,8 @@ export async function searchEvents(
   } = {},
   limit = 24
 ): Promise<Event[]> {
+  if (!isFirebaseConfigured) return [];
+
   let ref = adminDb
     .collection("events")
     .where("status", "==", "published")
