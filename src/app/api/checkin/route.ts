@@ -38,15 +38,176 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Invalid body" }, { status: 400 });
   }
 
-  const { qrToken, eventId, scanMethod, deviceInfo } = body as {
-    qrToken: string;
+  const { qrToken, eventId, scanMethod, deviceInfo, ticketId: manualTicketId } = body as {
+    qrToken?: string;
+    ticketId?: string;
     eventId: string;
     scanMethod: "qr" | "barcode" | "manual";
     deviceInfo?: string;
   };
 
-  if (!qrToken || !eventId || !scanMethod) {
+  if (!eventId || !scanMethod) {
     return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
+  }
+
+  // --- Manual check-in branch ---
+  if (scanMethod === "manual") {
+    if (!manualTicketId) {
+      return NextResponse.json({ error: "ticketId is required for manual check-in" }, { status: 400 });
+    }
+
+    // Verify caller is scoped to this event
+    // Re-read decoded claims (already verified above, but we need the full decoded object here)
+    let decodedForManual: Awaited<ReturnType<typeof adminAuth.verifySessionCookie>>;
+    try {
+      const cookie = req.cookies.get("__session")?.value ?? "";
+      decodedForManual = await adminAuth.verifySessionCookie(cookie, true);
+    } catch {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const isAdmin = decodedForManual.admin === true;
+    let isOrganizerForEvent = false;
+    if (!isAdmin && decodedForManual.organizer === true) {
+      // Check if organizer owns the event
+      const eventDoc = await adminDb.collection("events").doc(eventId).get();
+      if (eventDoc.exists) {
+        isOrganizerForEvent = (eventDoc.data()!.organizerId as string) === decodedForManual.uid;
+      }
+    }
+
+    const isVolunteerForEvent =
+      decodedForManual.volunteer === true &&
+      Array.isArray(decodedForManual.eventIds) &&
+      (decodedForManual.eventIds as string[]).includes(eventId);
+
+    if (!isAdmin && !isOrganizerForEvent && !isVolunteerForEvent) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
+    const ticketRef = adminDb.collection("tickets").doc(manualTicketId);
+    const eventRef = adminDb.collection("events").doc(eventId);
+
+    type CheckinResult = {
+      result: string;
+      attendeeName?: string;
+      ticketTypeName?: string;
+      checkInTime?: string;
+      scannerName?: string;
+      message?: string;
+    };
+
+    let manualResult: CheckinResult;
+    const manualCheckInId = randomUUID();
+    const manualNow = Timestamp.now();
+
+    try {
+      manualResult = await adminDb.runTransaction(async (tx) => {
+        const ticketSnap = await tx.get(ticketRef);
+
+        if (!ticketSnap.exists) {
+          return { result: "invalid", message: "Ticket not found" };
+        }
+
+        const ticket = ticketSnap.data()!;
+
+        if (ticket.eventId !== eventId) {
+          return { result: "invalid", message: "Ticket is for a different event" };
+        }
+
+        if (ticket.status === "used") {
+          return {
+            result: "already_used",
+            attendeeName: ticket.attendeeName as string,
+            ticketTypeName: ticket.ticketTypeName as string,
+            checkInTime: (ticket.checkInTime as Timestamp)?.toDate().toISOString(),
+            scannerName: callerName,
+          };
+        }
+
+        if (ticket.status === "cancelled" || ticket.status === "refunded") {
+          return { result: "cancelled", message: `Ticket is ${ticket.status as string}` };
+        }
+
+        if (ticket.status !== "valid") {
+          return { result: "invalid", message: "Ticket is not valid" };
+        }
+
+        tx.update(ticketRef, {
+          status: "used",
+          checkInId: manualCheckInId,
+          checkInTime: manualNow,
+          updatedAt: manualNow,
+        });
+
+        const checkinRef = adminDb.collection("checkins").doc(manualCheckInId);
+        tx.set(checkinRef, {
+          id: manualCheckInId,
+          ticketId: manualTicketId,
+          eventId,
+          organizerId: ticket.organizerId,
+          volunteerId: callerUid,
+          volunteerName: callerName,
+          attendeeName: ticket.attendeeName,
+          ticketTypeName: ticket.ticketTypeName,
+          scanMethod: "manual",
+          result: "success",
+          deviceInfo: deviceInfo ?? null,
+          undone: false,
+          scannedAt: manualNow,
+        });
+
+        tx.update(eventRef, {
+          checkedInCount: FieldValue.increment(1),
+        });
+
+        return {
+          result: "success",
+          attendeeName: ticket.attendeeName as string,
+          ticketTypeName: ticket.ticketTypeName as string,
+          checkInTime: manualNow.toDate().toISOString(),
+        };
+      });
+    } catch (err) {
+      console.error("Manual check-in transaction failed:", err);
+      return NextResponse.json({ error: "Internal error" }, { status: 500 });
+    }
+
+    await writeAudit({
+      ticketId: manualTicketId,
+      eventId,
+      volunteerId: callerUid,
+      volunteerName: callerName,
+      scanMethod: "manual",
+      result: manualResult.result,
+      deviceInfo,
+      checkInId: manualResult.result === "success" ? manualCheckInId : undefined,
+    });
+
+    return NextResponse.json(manualResult);
+  }
+
+  // --- QR / barcode path ---
+  if (!qrToken) {
+    return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
+  }
+
+  // Volunteer event-scoping check for QR path
+  {
+    const cookie = req.cookies.get("__session")?.value ?? "";
+    const dec = await adminAuth.verifySessionCookie(cookie, true).catch(() => null);
+    if (dec && dec.volunteer === true && dec.admin !== true) {
+      const isOrgForEvent = dec.organizer === true &&
+        await adminDb.collection("events").doc(eventId).get()
+          .then((snap) => snap.exists && (snap.data()!.organizerId as string) === dec.uid)
+          .catch(() => false);
+      if (!isOrgForEvent) {
+        const volunteerEventIds = Array.isArray(dec.eventIds) ? (dec.eventIds as string[]) : [];
+        if (!volunteerEventIds.includes(eventId)) {
+          return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+        }
+      }
+    }
   }
 
   // Parse token: format is {ticketId}|{hmac}

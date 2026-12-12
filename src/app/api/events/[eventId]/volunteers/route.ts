@@ -83,8 +83,20 @@ export async function POST(
     isNew = true;
   }
 
-  // Set volunteer custom claim
-  await adminAuth.setCustomUserClaims(userId, { volunteer: true });
+  // Set volunteer custom claim, merging eventId into eventIds array and preserving existing claims
+  const existingUser = await adminAuth.getUser(userId);
+  const existingClaims = (existingUser.customClaims ?? {}) as Record<string, unknown>;
+  const existingEventIds: string[] = Array.isArray(existingClaims.eventIds)
+    ? (existingClaims.eventIds as string[])
+    : [];
+  const mergedEventIds = existingEventIds.includes(eventId)
+    ? existingEventIds
+    : [...existingEventIds, eventId];
+  await adminAuth.setCustomUserClaims(userId, {
+    ...existingClaims,
+    volunteer: true,
+    eventIds: mergedEventIds,
+  });
 
   // Write volunteer document
   const volunteerData = {

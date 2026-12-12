@@ -160,6 +160,24 @@ function CheckoutContent() {
       setOrderId(data.orderId);
       trackCheckoutStarted(data.orderId);
 
+      // Free / zero-total checkout — skip Paystack entirely
+      if (priceSummary?.totalKobo === 0) {
+        const freeRes = await fetch("/api/checkout/free-complete", {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ orderId: data.orderId }),
+        });
+        const freeData = await freeRes.json();
+        if (!freeRes.ok) {
+          toast.error(freeData.error ?? "Could not complete free checkout");
+          setLoading(false);
+          return;
+        }
+        trackPaymentSuccess(data.orderId);
+        router.push(`/checkout/success?orderId=${freeData.orderId as string}`);
+        return;
+      }
+
       // Dynamically load Paystack inline
       const PaystackPop = await loadPaystackScript();
       if (!PaystackPop) {

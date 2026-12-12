@@ -17,6 +17,26 @@ export async function GET(req: NextRequest) {
     if (!hasAccess) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
+
+    // Scope volunteers to their assigned events only (bypass for admin/organizer owners)
+    if (decoded.volunteer === true && decoded.admin !== true) {
+      const eventIdParam = new URL(req.url).searchParams.get("eventId");
+      if (eventIdParam) {
+        const isOrgOwner =
+          decoded.organizer === true &&
+          await adminDb.collection("events").doc(eventIdParam).get()
+            .then((snap) => snap.exists && (snap.data()!.organizerId as string) === decoded.uid)
+            .catch(() => false);
+        if (!isOrgOwner) {
+          const volunteerEventIds = Array.isArray(decoded.eventIds)
+            ? (decoded.eventIds as string[])
+            : [];
+          if (!volunteerEventIds.includes(eventIdParam)) {
+            return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+          }
+        }
+      }
+    }
   } catch {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }

@@ -11,8 +11,9 @@ export async function POST(req: NextRequest) {
   }
 
   let callerUid: string;
+  let decoded: Awaited<ReturnType<typeof adminAuth.verifySessionCookie>>;
   try {
-    const decoded = await adminAuth.verifySessionCookie(sessionCookie, true);
+    decoded = await adminAuth.verifySessionCookie(sessionCookie, true);
     if (decoded.organizer !== true && decoded.admin !== true) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
@@ -43,6 +44,11 @@ export async function POST(req: NextRequest) {
 
   const org = orgDoc.data()!;
   const paystackSubaccountCode = org.paystackSubaccountCode as string | undefined;
+
+  // Ownership check: only the organizer who owns this profile (or an admin) may initiate a payout
+  if (decoded.admin !== true && decoded.uid !== org.ownerUid) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
 
   if (!paystackSubaccountCode) {
     return NextResponse.json(

@@ -10,8 +10,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
+  let decoded: Awaited<ReturnType<typeof adminAuth.verifySessionCookie>>;
   try {
-    const decoded = await adminAuth.verifySessionCookie(sessionCookie, true);
+    decoded = await adminAuth.verifySessionCookie(sessionCookie, true);
     if (decoded.organizer !== true && decoded.admin !== true) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
@@ -32,6 +33,12 @@ export async function POST(req: NextRequest) {
   }
 
   const order = orderDoc.data()!;
+
+  // Ownership check: only the organizer who owns this order (or an admin) may refund it
+  if (decoded.admin !== true && decoded.uid !== order.organizerId) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+
   if (order.status !== "paid") {
     return NextResponse.json(
       { error: "Only paid orders can be refunded" },
